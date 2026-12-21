@@ -18,6 +18,7 @@ from app.core.github_client import GitHubClient, GitHubAPIError
 from app.core.ingest_common import get_or_create_source, upsert_document, rebuild_chunks, embed_document
 from app.core.google_client import GoogleClient, GoogleAPIError
 from app.core.config import settings
+from app.core.config_secrets import mask_secrets, restore_masked, without_secrets
 from app.core.governance import (
     policy_assert_allowed_sources,
     policy_allowed_source_types,
@@ -215,7 +216,7 @@ def _to_out(c: Connector) -> ConnectorOut:
         type=c.type,
         name=c.name,
         status=c.status,
-        config=c.config or {},
+        config=mask_secrets(c.config),
         last_sync_at=_iso(c.last_sync_at),
         last_error=c.last_error,
     )
@@ -314,7 +315,7 @@ def create_connector(
     ).scalar_one_or_none()
 
     if existing:
-        existing.config = payload.config or {}
+        existing.config = restore_masked(payload.config, existing.config)
         existing.status = "connected"
         db.add(existing)
         db.commit()
@@ -326,7 +327,7 @@ def create_connector(
         type=ctype,
         name=name,
         status="connected",
-        config=payload.config or {},
+        config=restore_masked(payload.config, None),
     )
     db.add(c)
     db.commit()
@@ -378,7 +379,7 @@ def update_connector(
         c.status = st
 
     if payload.config is not None:
-        c.config = payload.config
+        c.config = restore_masked(payload.config, c.config)
 
     db.add(c)
     db.commit()
@@ -551,7 +552,7 @@ def create_docs_ingestion_job(
         workspace_id=ws.id,
         type="docs",
         name=c.name or "Docs",
-        config={"connector_id": str(c.id), **(c.config or {})},
+        config={"connector_id": str(c.id), **without_secrets(c.config)},
     )
 
     job.source_id = src.id
@@ -704,7 +705,7 @@ def create_github_ingestion_job(
         workspace_id=ws.id,
         type="github",
         name=c.name or f"GitHub: {owner}/{repo}",
-        config={"connector_id": str(c.id), **cfg},
+        config={"connector_id": str(c.id), **without_secrets(cfg)},
     )
 
     job.source_id = src.id
@@ -1022,7 +1023,7 @@ def create_google_docs_ingestion_job(
         workspace_id=ws.id,
         type="docs",
         name=c.name or "Google Drive Docs",
-        config={"provider": "google_drive", "connector_id": str(c.id), **cfg},
+        config={"provider": "google_drive", "connector_id": str(c.id), **without_secrets(cfg)},
     )
     job.source_id = src.id
     db.add(job)

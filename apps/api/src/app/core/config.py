@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import logging
 from typing import List
 from pathlib import Path
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[5]  # .../pm-agent-os
 ENV_FILE = BASE_DIR / ".env"
+
+# Values that have stood in this public repository: anyone can sign a login with them.
+_KNOWN_JWT_SECRETS = {"change_me", "qwertyuiop!12"}
+_MIN_JWT_SECRET_LENGTH = 32
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file="../../.env", extra="ignore")
@@ -51,6 +58,20 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REFRESH_TOKEN: str = ""
+
+    @model_validator(mode="after")
+    def _check_jwt_secret(self) -> "Settings":
+        weak = self.JWT_SECRET in _KNOWN_JWT_SECRETS or len(self.JWT_SECRET) < _MIN_JWT_SECRET_LENGTH
+        if not weak:
+            return self
+        message = (
+            f"JWT_SECRET is missing, publicly known or shorter than {_MIN_JWT_SECRET_LENGTH} characters. "
+            "Anyone could forge a login. Generate one with: openssl rand -hex 32"
+        )
+        if self.ENV.strip().lower() != "dev":
+            raise ValueError(message)
+        logging.getLogger(__name__).warning("%s (allowed because ENV=dev)", message)
+        return self
 
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

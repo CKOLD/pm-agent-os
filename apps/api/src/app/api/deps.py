@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import uuid
+
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.core.security import get_current_user_from_cookie
-from app.db.models import User, Workspace, WorkspaceMember
+from app.db.models import AgentBase, AgentDefinition, User, Workspace, WorkspaceMember
 
 ROLE_ORDER = {"viewer": 1, "member": 2, "admin": 3}
+
+
+CUSTOM_AGENT_PREFIX = "custom:"
 
 
 def require_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -57,3 +62,19 @@ def require_workspace_role_min(workspace_id: str, min_role: str, db: Session, us
         raise HTTPException(status_code=403, detail="Forbidden")
 
     return ws, role
+
+
+def visible_agent(db: Session, agent_id: str, user: User) -> AgentDefinition | None:
+    """
+    The agent, or None when it does not exist or is a custom agent of a
+    workspace the user is not in. Built-in agents are open to everyone.
+    """
+    agent = db.get(AgentDefinition, agent_id)
+    if not agent or not agent.id.startswith(CUSTOM_AGENT_PREFIX):
+        return agent
+    try:
+        base = db.get(AgentBase, uuid.UUID(agent.id[len(CUSTOM_AGENT_PREFIX):]))
+    except ValueError:
+        return None
+    ws = db.get(Workspace, base.workspace_id) if base else None
+    return agent if ws and get_workspace_role(db, ws, user) else None

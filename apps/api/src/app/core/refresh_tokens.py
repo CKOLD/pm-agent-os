@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -82,16 +82,23 @@ def rotate_refresh_token(db: Session, old_token: str) -> Tuple[Optional[uuid.UUI
     Validates old token, revokes it, issues a new token and stores it.
     Returns (user_id, new_token) or (None, None)
     """
-    existing = validate_refresh_token(db, old_token)
-    if not existing:
-        return None, None
-
-    user_id = existing.user_id
-
-    # revoke old
-    existing.revoked_at = _now()
-    db.add(existing)
+    # Check and revoke in one statement, so a token used twice at the same
+    # moment still gives only one new token.
+    now = _now()
+    user_id = db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.token_hash == hash_refresh_token(old_token),
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > now,
+        )
+        .values(revoked_at=now)
+        .returning(RefreshToken.user_id)
+        .execution_options(synchronize_session=False)
+    ).scalar_one_or_none()
     db.commit()
+    if not user_id:
+        return None, None
 
     # issue new
     new_token = generate_refresh_token()

@@ -62,6 +62,19 @@ def _ensure_exports_allowed(db: Session, ws: Workspace, user: User, *, action: s
     )
 
 
+def _csv_cell(value: Any) -> Any:
+    """
+    Text that a spreadsheet would run as a formula gets a leading apostrophe.
+    Titles and payloads are written by any member, the export opened by another.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, (int, float)):
+        return value
+    text = str(value)
+    return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+
 def _csv_response(filename: str, rows: List[Dict[str, Any]]) -> Response:
     # Stable header union
     keys: List[str] = []
@@ -77,7 +90,7 @@ def _csv_response(filename: str, rows: List[Dict[str, Any]]) -> Response:
     w = csv.DictWriter(buf, fieldnames=keys, extrasaction="ignore")
     w.writeheader()
     for r in rows:
-        w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in keys})
+        w.writerow({k: _csv_cell(r.get(k)) for k in keys})
 
     data = buf.getvalue().encode("utf-8")
     return Response(

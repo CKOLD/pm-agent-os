@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_user, require_workspace_access, require_workspace_role_min
+from app.api.deps import require_user, require_workspace_access, require_workspace_role_min, visible_agent
 from app.core.config import settings
 from app.core.evidence_format import format_evidence_for_prompt
 from app.core.evidence_store import evidence_fingerprint
@@ -32,7 +32,6 @@ from app.core.citations import (
     render_citation_compliance_md,
 )
 from app.db.models import (
-    AgentDefinition,
     Artifact,
     Evidence,
     Run,
@@ -422,7 +421,7 @@ def create_run(
 ):
     ws, _role = require_workspace_role_min(workspace_id, "member", db, user)
 
-    agent = db.get(AgentDefinition, payload.agent_id)
+    agent = visible_agent(db, payload.agent_id, user)
     if not agent:
         raise HTTPException(status_code=400, detail="Invalid agent_id")
 

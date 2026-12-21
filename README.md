@@ -209,7 +209,7 @@ All variables are loaded from a `.env` file at the repository root via `pydantic
 | `API_HOST` | `0.0.0.0` | API bind host |
 | `API_PORT` | `8010` | API port |
 | `CORS_ORIGINS` | `http://localhost:5174` | Comma-separated allowed CORS origins |
-| `JWT_SECRET` | `change_me` | **Change this.** Secret key for JWT signing |
+| `JWT_SECRET` | none | **Required.** Secret key for JWT signing, at least 32 characters (`openssl rand -hex 32`). The API refuses to start with a weak one unless `ENV=dev` |
 | `JWT_ALG` | `HS256` | JWT signing algorithm |
 | `ACCESS_EXPIRES_MINUTES` | `15` | Access token TTL (minutes) |
 | `REFRESH_EXPIRES_DAYS` | `14` | Refresh token TTL (days) |

@@ -24,6 +24,7 @@ from app.core.refresh_tokens import (
     revoke_refresh_token,
 )
 from app.core.config import settings
+from app.core.login_limit import login_limiter
 from app.core.security_passwords import hash_password, verify_password  # NEW file below
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -81,9 +82,13 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
 def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
     email = payload.email.strip().lower()
 
+    if not login_limiter.try_acquire(email):
+        raise HTTPException(status_code=429, detail="Too many tries. Wait 15 minutes.")
+
     user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    login_limiter.clear(email)
 
     access_token = create_access_token(user_id=user.id, email=user.email)
     refresh_token = generate_refresh_token()

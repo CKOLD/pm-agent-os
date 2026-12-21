@@ -4,8 +4,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
+import jwt
 from fastapi import Request
-from jose import jwt
 from sqlalchemy.orm import Session
 
 from app.core.config import settings

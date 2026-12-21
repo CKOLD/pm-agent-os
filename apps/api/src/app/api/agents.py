@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_user
+from app.api.deps import CUSTOM_AGENT_PREFIX, require_user, visible_agent
 from app.core.generator import AGENT_TO_DEFAULT_ARTIFACT_TYPE
 from app.db.session import get_db
 from app.db.models import AgentDefinition, User
@@ -20,6 +20,8 @@ def _default_type(agent_id: str) -> str:
 @router.get("", response_model=list[AgentOut])
 def list_agents(db: Session = Depends(get_db), user: User = Depends(require_user)):
     agents = db.execute(select(AgentDefinition).order_by(AgentDefinition.id.asc())).scalars().all()
+    # Custom agents belong to a workspace: only its members see them.
+    agents = [a for a in agents if not a.id.startswith(CUSTOM_AGENT_PREFIX) or visible_agent(db, a.id, user)]
     return [
         AgentOut(
             id=a.id,
@@ -36,7 +38,7 @@ def list_agents(db: Session = Depends(get_db), user: User = Depends(require_user
 
 @router.get("/{agent_id}", response_model=AgentOut)
 def get_agent(agent_id: str, db: Session = Depends(get_db), user: User = Depends(require_user)):
-    a = db.get(AgentDefinition, agent_id)
+    a = visible_agent(db, agent_id, user)
     if not a:
         raise HTTPException(status_code=404, detail="Agent not found")
     return AgentOut(

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_user, require_workspace_access, require_workspace_role_min
 from app.core.chunker import chunk_text
 from app.core.config import settings
+from app.core.config_secrets import mask_secrets
 from app.core.embeddings import embed_texts
 from app.core.retrieval_search import hybrid_retrieve
 from app.db.session import get_db
@@ -193,7 +194,7 @@ def list_sources(
             workspace_id=str(s.workspace_id),
             type=s.type,
             name=s.name,
-            config=s.config or {},
+            config=mask_secrets(s.config),
         )
         for s in rows
     ]
@@ -222,7 +223,7 @@ def create_or_get_docs_source(
         workspace_id=str(s.workspace_id),
         type=s.type,
         name=s.name,
-        config=s.config or {},
+        config=mask_secrets(s.config),
     )
 
 
